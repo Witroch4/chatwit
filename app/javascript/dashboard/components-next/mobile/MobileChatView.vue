@@ -1,9 +1,10 @@
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, provide, onMounted, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useWindowSize } from '@vueuse/core';
 import { useStore, useMapGetter } from 'dashboard/composables/store';
 import { useAccount } from 'dashboard/composables/useAccount';
+import { CONTACT_CONVERSATION_NAVIGATION } from 'dashboard/composables/useContactConversationNavigation';
 import { useHaptics } from 'dashboard/composables/useHaptics';
 import { useSwipeBack } from 'dashboard/composables/useSwipeBack';
 import { useKeyboardResize } from 'dashboard/composables/useKeyboardResize';
@@ -26,6 +27,22 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['back', 'swipeProgress', 'swipeEnd']);
+
+// MessagesView injects the contact-history navigation, which only the desktop
+// ConversationView/InboxView provide. Without a provider its setup() throws and
+// the thread stays on the spinner forever, so the mobile chat never opens.
+// Navigating a contact's other conversations is a desktop feature (it swaps the
+// conversation list through a contact filter), so mobile gets an inert context.
+provide(CONTACT_CONVERSATION_NAVIGATION, {
+  olderConversation: ref(null),
+  newerConversation: ref(null),
+  isReadingHistory: ref(false),
+  latestConversation: ref(null),
+  leaveReadingMode: () => {},
+  openConversation: () => {},
+  buildConversationPath: () => '',
+});
+
 const store = useStore();
 const route = useRoute();
 const router = useRouter();
