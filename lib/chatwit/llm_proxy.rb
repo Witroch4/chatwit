@@ -16,8 +16,6 @@ module Chatwit::LlmProxy
   DEFAULT_PROXY_URL = 'http://platform-litellm:4000'
   DEFAULT_CATALOG_URL = 'http://platform-api:8000/api/v1/llm/models'
   OPERATIONAL_CATALOG_SOURCE = 'litellm_proxy'
-  CATALOG_CACHE_KEY = 'chatwit:witdev_llm_catalog:v2'
-  CATALOG_CACHE_TTL = 5.minutes
   CATALOG_TIMEOUT_SECONDS = 5
 
   CatalogUnavailableError = Class.new(StandardError)
@@ -56,9 +54,10 @@ module Chatwit::LlmProxy
     end
 
     # The normalized central catalog. It is unavailable unless platform-api
-    # returned a non-empty valid model payload.
+    # returned a non-empty valid model payload, now or within
+    # Chatwit::LlmCatalogCache::LAST_GOOD_TTL.
     def catalog
-      Rails.cache.fetch(CATALOG_CACHE_KEY, expires_in: CATALOG_CACHE_TTL) { fetch_catalog }
+      Chatwit::LlmCatalogCache.fetch(operational_source: OPERATIONAL_CATALOG_SOURCE) { fetch_catalog }
     rescue StandardError => e
       Rails.logger.error "[CHATWIT][LLM_PROXY] catalog cache failed: #{e.message}"
       unavailable_catalog
@@ -109,7 +108,9 @@ module Chatwit::LlmProxy
 
     def fetch_catalog
       response = HTTParty.get(catalog_url, timeout: CATALOG_TIMEOUT_SECONDS)
-      return unavailable_catalog unless response.success?
+      unless response.success?
+        return unavailable_catalog.tap { Rails.logger.error "[CHATWIT][LLM_PROXY] catalog fetch failed: HTTP #{response.code}" }
+      end
 
       payload = response.parsed_response
       return unavailable_catalog unless valid_catalog_payload?(payload)

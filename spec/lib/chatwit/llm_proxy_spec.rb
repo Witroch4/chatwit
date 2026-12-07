@@ -115,7 +115,7 @@ RSpec.describe Chatwit::LlmProxy do
     expect(registry).to be_empty
 
     allow(HTTParty).to receive(:get).and_return(response)
-    travel_to(Time.current + described_class::CATALOG_CACHE_TTL + 1.second) do
+    travel_to(Time.current + Chatwit::LlmCatalogCache::TTL + 1.second) do
       expect(described_class.resolve_model!('witdev_claude/sonnet')).to eq('witdev_claude/sonnet')
     end
 
@@ -142,9 +142,38 @@ RSpec.describe Chatwit::LlmProxy do
   end
 
   it 'returns an unavailable catalog for HTTP failure' do
-    allow(response).to receive(:success?).and_return(false)
+    allow(response).to receive_messages(success?: false, code: 429)
 
     expect(described_class.catalog).to eq('models' => [], 'source' => 'unavailable')
+  end
+
+  it 'keeps serving the last operational catalog when a refresh gets HTTP 429' do
+    expect(described_class.catalog_source).to eq('litellm_proxy')
+
+    allow(response).to receive_messages(success?: false, code: 429)
+    travel_to(Time.current + Chatwit::LlmCatalogCache::TTL + 1.second) do
+      expect(described_class.catalog_source).to eq('litellm_proxy')
+      expect(described_class.resolve_model!('witdev_claude/sonnet')).to eq('witdev_claude/sonnet')
+    end
+  end
+
+  it 'keeps serving the last operational catalog when platform-api degrades to a non-operational source' do
+    expect(described_class.catalog_source).to eq('litellm_proxy')
+
+    payload['source'] = 'legacy_socialwise'
+    travel_to(Time.current + Chatwit::LlmCatalogCache::TTL + 1.second) do
+      expect(described_class.catalog_source).to eq('litellm_proxy')
+    end
+  end
+
+  it 'retries a failed fetch after the short failure window, not after five minutes' do
+    allow(HTTParty).to receive(:get).and_raise(Net::OpenTimeout, 'execution expired')
+    expect(described_class.catalog_source).to eq('unavailable')
+
+    allow(HTTParty).to receive(:get).and_return(response)
+    travel_to(Time.current + Chatwit::LlmCatalogCache::FAILURE_TTL + 1.second) do
+      expect(described_class.catalog_source).to eq('litellm_proxy')
+    end
   end
 
   it 'caches an unavailable catalog when the HTTP client raises' do
@@ -156,7 +185,7 @@ RSpec.describe Chatwit::LlmProxy do
   end
 
   it 'returns an unavailable catalog when the cache store raises' do
-    allow(Rails.cache).to receive(:fetch).and_raise(StandardError, 'cache unavailable')
+    allow(Rails.cache).to receive(:read).and_raise(StandardError, 'cache unavailable')
 
     expect(described_class.catalog).to eq('models' => [], 'source' => 'unavailable')
   end
