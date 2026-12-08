@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { actions, getters } from '../../accounts';
+import { actions, getters, ACCOUNT_RETRY_DELAYS } from '../../accounts';
 import * as types from '../../../mutation-types';
 
 const accountData = {
@@ -34,6 +34,30 @@ describe('#actions', () => {
         [types.default.SET_ACCOUNT_UI_FLAG, { isFetchingItem: true }],
         [types.default.SET_ACCOUNT_UI_FLAG, { isFetchingItem: false }],
       ]);
+    });
+
+    it('retries in the background when the request fails, up to a limit', async () => {
+      vi.useFakeTimers();
+      const dispatch = vi.fn();
+      axios.get.mockRejectedValue({ message: 'Network Error' });
+
+      await actions.get({ commit, dispatch }, { accountId: 1 });
+      expect(dispatch).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(ACCOUNT_RETRY_DELAYS[0]);
+      expect(dispatch).toHaveBeenCalledWith('get', {
+        silent: true,
+        accountId: 1,
+        attempt: 1,
+      });
+
+      dispatch.mockClear();
+      await actions.get(
+        { commit, dispatch },
+        { attempt: ACCOUNT_RETRY_DELAYS.length }
+      );
+      vi.runAllTimers();
+      expect(dispatch).not.toHaveBeenCalled();
+      vi.useRealTimers();
     });
 
     it('fetches an explicitly selected account outside an account route', async () => {

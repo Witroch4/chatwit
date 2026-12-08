@@ -13,6 +13,10 @@ const findRecordById = ($state, id) =>
 
 const TRIAL_PERIOD_DAYS = 15;
 
+// Chatwit: sem a conta somem os botões que dependem dela (microfone, cobrança),
+// e uma rede ruim na abertura deixava a aba assim até recarregar.
+export const ACCOUNT_RETRY_DELAYS = [2000, 5000, 15000, 30000, 60000];
+
 const state = {
   records: [],
   uiFlags: {
@@ -67,7 +71,10 @@ export const actions = {
       features: data.features,
     });
   },
-  get: async ({ commit }, { silent, accountId } = {}) => {
+  get: async (
+    { commit, dispatch },
+    { silent, accountId, attempt = 0 } = {}
+  ) => {
     if (!silent) {
       commit(types.default.SET_ACCOUNT_UI_FLAG, { isFetchingItem: true });
     }
@@ -75,7 +82,12 @@ export const actions = {
       const response = await AccountAPI.get(accountId);
       commit(types.default.ADD_ACCOUNT, response.data);
     } catch {
-      // silent failure
+      const delay = ACCOUNT_RETRY_DELAYS[attempt];
+      if (delay) {
+        setTimeout(() => {
+          dispatch('get', { silent: true, accountId, attempt: attempt + 1 });
+        }, delay);
+      }
     } finally {
       if (!silent) {
         commit(types.default.SET_ACCOUNT_UI_FLAG, { isFetchingItem: false });
