@@ -1,6 +1,10 @@
 import { shallowMount } from '@vue/test-utils';
 import WhatsappTemplates from '../WhatsappTemplates/Modal.vue';
 
+vi.mock('dashboard/composables/useAdmin', () => ({
+  useAdmin: () => ({ isAdmin: true }),
+}));
+
 const TEMPLATE = { name: 'follow_up', components: [] };
 
 const mountModal = (props = {}) =>
@@ -27,6 +31,7 @@ describe('WhatsappTemplates modal', () => {
     await wrapper.setProps({ inboxId: 2 });
 
     expect(wrapper.vm.selectedWaTemplate).toBeNull();
+    expect(wrapper.vm.currentView).toBe('picker');
   });
 
   it('clears the selected template when switching to contact info requests', async () => {
@@ -36,5 +41,6 @@ describe('WhatsappTemplates modal', () => {
     await wrapper.setProps({ requestContactInfoOnly: true });
 
     expect(wrapper.vm.selectedWaTemplate).toBeNull();
+    expect(wrapper.vm.currentView).toBe('picker');
   });
 });

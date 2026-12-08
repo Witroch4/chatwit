@@ -92,11 +92,13 @@ export default {
     },
   },
   watch: {
+    // Chatwit: a tela é controlada por `currentView`; limpar só o template
+    // deixaria o passo de preenchimento aberto e vazio.
     inboxId() {
-      this.selectedWaTemplate = null;
+      this.onResetTemplate();
     },
     requestContactInfoOnly() {
-      this.selectedWaTemplate = null;
+      this.onResetTemplate();
     },
   },
   methods: {
