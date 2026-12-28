@@ -110,3 +110,29 @@ sem rebuild, via `WHATSAPP_VERSION_MAJOR` / `WHATSAPP_VERSION_MINOR` /
 corrigido). Em 2026-08-17 tanto a versão do `sw.js` (`2.3000.1045368834`) quanto
 a fixada no upstream (`2.3000.1045305987`) funcionaram, então o stack segue sem
 pin, usando o fetch dinâmico.
+
+## 2026-12-28 — a correção do 405 sumiu da produção (`latest` antiga)
+
+### Sintoma
+
+`Reconnect` parado em `Waiting for QR code`, status `Disconnected`. No log, `Client outdated (405)` com
+`client version: 2.3000.1035682492` logo depois de `Setting whatsapp version from web to ...`.
+
+### Causa
+
+Os builds de 2026-08-17 foram publicados só com a tag do commit; `witrocha/evolution-go:latest` seguiu na imagem de
+2026-08-03 (`396eb948a6`), sem a correção. O `compose-produção.yaml` usa `latest`, e em 2026-10-01 o serviço saiu
+de `a5f5e86569` e voltou para `latest`.
+
+### Correção
+
+```bash
+docker service update --image witrocha/evolution-go:a5f5e86569 chatwoot_app_evolution_go
+docker buildx imagetools create -t witrocha/evolution-go:latest witrocha/evolution-go:a5f5e86569
+```
+
+### Como evitar
+
+Publicação manual da Evolution Go precisa levar também a tag `latest` (o `build.sh` faz isso por padrão quando não
+recebe `--skip-evolution` nem `--no-latest`). Conferir a versão em execução no log de boot:
+`Starting Evolution GO version <commit>`.
